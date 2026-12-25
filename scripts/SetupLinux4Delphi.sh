@@ -482,7 +482,8 @@ if [[ "$PKG" == "apt" ]]; then
       apt purge openssh-server -y 
     fi
     # Removed libosmesa-dev from strict requirements
-    if ! apt install joe wget p7zip-full curl build-essential zlib1g-dev libcurl4-gnutls-dev python3 libpython3-dev libgtk-3-dev $NCURSES_PKG xorg libgl1-mesa-dev libgtk-3-bin libc6-dev -y --no-install-recommends; then
+    # joe (text editor) is not required by PAServer or the build toolchain; left out intentionally.
+    if ! apt install wget p7zip-full curl build-essential zlib1g-dev libcurl4-gnutls-dev python3 libpython3-dev libgtk-3-dev $NCURSES_PKG xorg libgl1-mesa-dev libgtk-3-bin libc6-dev -y --no-install-recommends; then
         echo "Required package installation failed. Aborting."
         exit 1
     fi
