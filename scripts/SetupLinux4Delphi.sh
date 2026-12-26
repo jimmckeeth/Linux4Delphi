@@ -46,6 +46,7 @@ version_tag() {
 # Parse arguments
 PARAM="$LATEST_VERSION" # Default version
 PKG_OVERRIDE=""
+PACKAGES_ONLY=""
 
 # Function to download files using whichever tool is available
 download_file() {
@@ -68,9 +69,14 @@ while [[ $# -gt 0 ]]; do
       PKG_OVERRIDE="$key"
       shift
       ;;
+    --packages-only)
+      PACKAGES_ONLY=1
+      shift
+      ;;
     help|--help|h|--h|-h)
-      echo "Usage: sudo SetupLinux4Delphi.sh [version] [manager]"
+      echo "Usage: sudo SetupLinux4Delphi.sh [version] [manager] [--packages-only]"
       echo ""
+      echo "  --packages-only    = install the required packages but not PAServer"
       echo "  manager            = apt, pacman, dnf, or yum (force specific package manager)"
       echo ""
       echo "Where [version] is one of the following:"
@@ -544,6 +550,11 @@ elif [[ "$PKG" == "pacman" ]]; then
     fi
 else
     $PKG autoremove -y
+fi
+
+if [[ -n "$PACKAGES_ONLY" ]]; then
+    echo "Packages installed. Skipping PAServer because of --packages-only."
+    exit 0
 fi
 
 echo "Setting up directories for PAServer"
