@@ -62,6 +62,20 @@ download_file() {
     fi
 }
 
+# Unpack a private copy of Python 3.12 that only lldb uses. It works from any folder.
+install_lldb_python() {
+    local dest=$1
+    local url="https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz"
+    local sha256="482ab7e324d42b0701f9ae88a8a86e9591b84a9a89d69e91d760796474609aad"
+    mkdir -p "$dest" &&
+        download_file "$url" "$dest/python.tar.gz" &&
+        echo "$sha256  $dest/python.tar.gz" | sha256sum -c --quiet - &&
+        tar xzf "$dest/python.tar.gz" -C "$dest" --strip-components=1 --no-same-owner &&
+        rm "$dest/python.tar.gz" && return 0
+    rm -rf "${dest:?}"
+    return 1
+}
+
 while [[ $# -gt 0 ]]; do
   key="$(echo "$1" | tr '[:upper:]' '[:lower:]')"
   case $key in
@@ -584,11 +598,26 @@ LLDB_LIBPYTHON="$INSTALL_DIR/lldb/lib/libpython3.so"
 if [[ -L "$LLDB_LIBPYTHON" && ! -e "$LLDB_LIBPYTHON" ]]; then
     echo "Fixing lldb Python dependency"
     if [[ "$PKG" == "apt" ]]; then
-        ln -sf "$(find /usr/lib/x86_64-linux-gnu -maxdepth 1 -name "libpython3.*.so.1.0" | sort | tail -1)" "$LLDB_LIBPYTHON"
+        LIBPYTHON="$(find /usr/lib/x86_64-linux-gnu -maxdepth 1 -name "libpython3.*.so.1.0" | sort -V | tail -1)"
     elif [[ "$PKG" == "pacman" ]]; then
-        ln -sf "$(find /usr/lib -maxdepth 1 -name "libpython3.*.so" | sort | tail -1)" "$LLDB_LIBPYTHON"
+        LIBPYTHON="$(find /usr/lib -maxdepth 1 -name "libpython3.*.so" | sort -V | tail -1)"
     else
-        ln -sf "$(find /usr/lib64 -maxdepth 1 -name "libpython3*.so.1.0" | sort | tail -1)" "$LLDB_LIBPYTHON"
+        LIBPYTHON="$(find /usr/lib64 -maxdepth 1 -name "libpython3.*.so.1.0" | sort -V | tail -1)"
+    fi
+    # The lldb in some versions (12.3 and 13.2 at least) uses a function that
+    # Python 3.13 removed, so it crashes when the IDE starts debugging and the
+    # IDE reports "Debug kernel is not responding". Give it its own Python 3.12.
+    PYTHON_MINOR="$(sed -nE 's/.*libpython3\.([0-9]+)\..*/\1/p' <<<"$LIBPYTHON")"
+    if [[ "${PYTHON_MINOR:-99}" -gt 12 ]] && grep -qs _Py_IsFinalizing "$INSTALL_DIR"/lldb/lib/liblldb.so*; then
+        echo "Installing Python 3.12 for lldb"
+        if install_lldb_python "$INSTALL_DIR/python3.12"; then
+            LIBPYTHON="$INSTALL_DIR/python3.12/lib/libpython3.12.so.1.0"
+        else
+            echo "WARNING: Installing Python 3.12 failed. PAServer will work, but debugging will not."
+        fi
+    fi
+    if [[ -n "$LIBPYTHON" ]]; then
+        ln -sf "$LIBPYTHON" "$LLDB_LIBPYTHON"
     fi
 fi
 # Ensure ownership by the invoking user
