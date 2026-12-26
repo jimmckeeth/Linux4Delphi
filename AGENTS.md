@@ -102,6 +102,7 @@ There is no dedicated pacommander test project yet; add automated verification (
 
 - Prefer targeted edits in `scripts/SetupLinux4Delphi.sh`; keep package-manager logic readable.
 - Do not modify `legacy/` for new behavior.
+- Other tools run parts of `scripts/SetupLinux4Delphi.sh` directly. Keep the `case "$PARAM"` block, `KNOWN_VERSIONS`/`LATEST_VERSION`, and `try_guess_paserver_url()` extractable, and keep `--packages-only` working.
 - Do not claim router behavior exists until implemented in pacommander sources.
 - Preserve direct script mode unless a change explicitly removes compatibility and updates docs/CI in the same patch.
 - For PAServer URL changes, verify against:

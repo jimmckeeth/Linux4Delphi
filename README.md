@@ -36,7 +36,9 @@ wget -qO - https://tinyurl.com/SetupLinux4Delphi | sudo bash
 
 It defaults to the latest, but you can specify any version and optionally override the package manager detection.
 
-Usage: `sudo SetupLinux4Delphi.sh [version] [pkgmgr]`
+Usage: `sudo SetupLinux4Delphi.sh [version] [pkgmgr] [--packages-only]`
+
+Use `--packages-only` to install the required packages without PAServer.
 
 Where [version] is one of the following:
 
