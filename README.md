@@ -60,12 +60,12 @@ Where [version] is one of the following:
 * Rio 10.3.2       = `10.3.2`
 * Rio 10.3.1       = `10.3.1`
 * Rio 10.3.0       = `10.3.0`
-* Tokyo 10.2.3     = `Tokyo`, `19.0`, or `10.2.3`
+* Tokyo 10.2.3     = `Tokyo`, `19.0`, `10.2`, or `10.2.3`
 * Tokyo 10.2.2     = `10.2.2`
 * Tokyo 10.2.1     = `10.2.1`
-* Tokyo 10.2.0     = `10.2` or `10.2.0`
+* Tokyo 10.2.0     = `10.2.0`
 
-The less specific labels are the latest versions, while the more specific labels refer to the exact version. The exception is `10.2`, which is the original Tokyo release (10.2.0); use `Tokyo` or `19.0` for the latest 10.2.
+The less specific labels are the latest versions, while the more specific labels refer to the exact version.
 
 *🧪Experimental:* [pkgmgr] parameter allows you to optionally override the os and package manager detection. Valid values are:
 

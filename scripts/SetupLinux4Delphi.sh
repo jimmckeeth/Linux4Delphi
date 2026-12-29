@@ -112,10 +112,10 @@ while [[ $# -gt 0 ]]; do
       echo "  10.3.2             = Rio 10.3.2$(version_tag 10.3.2)"
       echo "  10.3.1             = Rio 10.3.1$(version_tag 10.3.1)"
       echo "  10.3.0             = Rio 10.3.0$(version_tag 10.3.0)"
-      echo "  19.0, 10.2.3       = Tokyo 10.2.3$(version_tag 10.2.3)"
+      echo "  19.0, 10.2, 10.2.3 = Tokyo 10.2.3$(version_tag 10.2.3)"
       echo "  10.2.2             = Tokyo 10.2.2$(version_tag 10.2.2)"
       echo "  10.2.1             = Tokyo 10.2.1$(version_tag 10.2.1)"
-      echo "  10.2, 10.2.0       = Tokyo 10.2.0$(version_tag 10.2.0)"
+      echo "  10.2.0             = Tokyo 10.2.0$(version_tag 10.2.0)"
       exit 0
       ;;
     *)
@@ -215,7 +215,7 @@ case "$PARAM" in
         PASERVER_URL="https://altd.embarcadero.com/releases/studio/21.0/PAServer/LinuxPAServer21.0.tar.gz"
     ;;
     # Rio
-    "10.3"|"rio"|"10.3.3")
+    "10.3"|"rio"|"10.3.3"|"20.0")
         COMPILER="20.0"
         PRODUCT="10.3.3"
         RELEASE="Rio"
@@ -240,7 +240,7 @@ case "$PARAM" in
         PASERVER_URL="https://altd.embarcadero.com/releases/studio/20.0/PAServer/LinuxPAServer20.0.tar.gz"
     ;;
     # Tokyo
-    "10.2"|"10.2.0")
+    "10.2.0")
         COMPILER="19.0"
         PRODUCT="10.2.0"
         RELEASE="Tokyo"
@@ -258,7 +258,7 @@ case "$PARAM" in
         RELEASE="Tokyo"
         PASERVER_URL="https://altd.embarcadero.com/releases/studio/19.0/PAServer/Release2/LinuxPAServer19.0.tar.gz"
     ;;
-    "19.0"|"tokyo"|"10.2.3")
+    "10.2"|"tokyo"|"10.2.3"|"19.0")
         COMPILER="19.0"
         PRODUCT="10.2.3"
         RELEASE="Tokyo"
