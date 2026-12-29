@@ -24,6 +24,7 @@ Avoid split ownership of version mapping logic long-term. Target owner is pacomm
 ### Invariants to preserve unless explicitly changed
 - Keep backward-compatible script entry UX (`sudo SetupLinux4Delphi.sh [version] [pkgmgr]`) while dual mode exists.
 - Keep distro/package-manager branches (`apt`, `dnf`, `yum`, `pacman`) explicit and auditable in `scripts/SetupLinux4Delphi.sh`.
+- Keep the impact on the host system small: refresh package lists by default, upgrade installed packages only with `--upgrade`, never autoremove packages, and undo only the script's own temporary changes (the `cleanup` exit trap).
 - Keep PAServer URL updates tied to Embarcadero DocWiki verification, not inferred from nearby entries.
 
 ### Not fixed by policy (may be redesigned)

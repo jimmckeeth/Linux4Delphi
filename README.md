@@ -36,7 +36,9 @@ wget -qO - https://tinyurl.com/SetupLinux4Delphi | sudo bash
 
 It defaults to the latest, but you can specify any version and optionally override the package manager detection.
 
-Usage: `sudo SetupLinux4Delphi.sh [version] [pkgmgr] [--packages-only]`
+Usage: `sudo SetupLinux4Delphi.sh [version] [pkgmgr] [--upgrade] [--packages-only]`
+
+Use `--upgrade` to upgrade all installed packages before installing. See [Impact on your system](#impact-on-your-system).
 
 Use `--packages-only` to install the required packages without PAServer.
 
@@ -75,6 +77,26 @@ The less specific labels are the latest versions, while the more specific labels
 * `pacman` - for Arch based distros (🧪experimental, not fully tested)
 
 **Note**: Just because you can install it on a distro doesn't mean it is supported by Delphi. See the [Official Platform Support list](https://docwiki.embarcadero.com/PlatformStatus/en/Main_Page). 
+
+### Impact on your system
+
+By default the script refreshes the package lists and installs the packages that Delphi needs. It does **not** upgrade the rest of your system. An installed package is only upgraded if your package manager needs a newer version to install the required packages.
+
+To upgrade everything first, add `--upgrade`:
+
+```bash
+curl -fsSL https://tinyurl.com/SetupLinux4Delphi | sudo bash -s -- --upgrade
+```
+
+| Package manager | Always | With `--upgrade` |
+| --- | --- | --- |
+| `apt` | `apt update` | `apt dist-upgrade` |
+| `dnf` / `yum` | `makecache` | `upgrade` |
+| `pacman` | `pacman -Sy` | `pacman -Su` |
+
+When it finishes, the script only cleans up after itself: it deletes the downloaded PAServer archive and its temporary files, and on SteamOS turns the read-only filesystem back on if it was on before. It does not remove unused packages. If you want that, run your package manager's own command, such as `sudo apt autoremove`.
+
+⚠️*Arch based distros*: Arch doesn't support partial upgrades, so installing new packages on an outdated system can cause library mismatches. Using `--upgrade` is recommended there.
 
 ## Tested Distros
 

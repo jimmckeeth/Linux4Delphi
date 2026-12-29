@@ -47,6 +47,7 @@ version_tag() {
 PARAM="$LATEST_VERSION" # Default version
 PKG_OVERRIDE=""
 PACKAGES_ONLY=""
+UPGRADE=""
 
 # Function to download files using whichever tool is available
 download_file() {
@@ -87,9 +88,14 @@ while [[ $# -gt 0 ]]; do
       PACKAGES_ONLY=1
       shift
       ;;
+    --upgrade)
+      UPGRADE=1
+      shift
+      ;;
     help|--help|h|--h|-h)
-      echo "Usage: sudo SetupLinux4Delphi.sh [version] [manager] [--packages-only]"
+      echo "Usage: sudo SetupLinux4Delphi.sh [version] [manager] [--upgrade] [--packages-only]"
       echo ""
+      echo "  --upgrade          = upgrade all installed packages before installing"
       echo "  --packages-only    = install the required packages but not PAServer"
       echo "  manager            = apt, pacman, dnf, or yum (force specific package manager)"
       echo ""
@@ -463,38 +469,87 @@ echo "Detected Linux distribution: $NAME $VERSION_ID ($ID)"
 echo "Using package manager: $PKG"
 echo ""
 
-if [[ "$PKG" == "apt" ]]; then
-    echo "__________________________________________________________________"
-    echo ""
-    echo "Updating the local package directory"
-    if ! apt update -y; then
-        echo "Update failed. Aborting."
-        exit 1
+# Undo only what this script did, whether it succeeds or fails. Packages and
+# caches that belong to the rest of the system are left alone.
+PACMAN_CONF=""
+STEAMOS_RELOCK=""
+cleanup() {
+    if [[ -n "$PACMAN_CONF" ]]; then
+        rm -f "$PACMAN_CONF"
     fi
+    rm -f "${INSTALL_DIR:?}/$ARCHIVE"
+    if [[ -n "$STEAMOS_RELOCK" ]]; then
+        echo "Re-enabling SteamOS read-only filesystem..."
+        steamos-readonly enable
+    fi
+}
+trap cleanup EXIT
+
+if [[ "$PKG" == "pacman" ]]; then
+    # SteamOS has a read-only filesystem. Unlock it, and lock it again on exit
+    # unless the user had already unlocked it.
+    if command -v steamos-readonly &> /dev/null; then
+        if [[ "$(steamos-readonly status 2>/dev/null)" != "disabled" ]]; then
+            echo "Temporarily disabling SteamOS read-only filesystem..."
+            STEAMOS_RELOCK=1
+            steamos-readonly disable
+        fi
+    fi
+
+    echo "Initializing pacman keyring..."
+    pacman-key --init
+    pacman-key --populate archlinux
+
+    # Skip signature checks to work around keyring issues, using a temporary
+    # copy of the configuration so /etc/pacman.conf is never changed.
+    PACMAN_CONF="$(mktemp)"
+    sed -e 's/^\s*SigLevel\s*=.*/#&/' -e '/^\s*\[options\]/a SigLevel = Never' /etc/pacman.conf > "$PACMAN_CONF"
+fi
+
+echo "__________________________________________________________________"
+echo ""
+echo "Updating the package lists"
+if [[ "$PKG" == "apt" ]]; then
+    UPDATE_CMD=(apt update -y)
+elif [[ "$PKG" == "pacman" ]]; then
+    UPDATE_CMD=(pacman --config "$PACMAN_CONF" -Sy --noconfirm)
+else
+    UPDATE_CMD=("$PKG" makecache)
+fi
+if ! "${UPDATE_CMD[@]}"; then
+    echo "Update failed. Aborting."
+    exit 1
 fi
 
 if [[ "$PKG" == "apt" ]]; then
     # Pre-install keyboard-configuration to avoid interactive prompts that can hang on fresh installs
     # This prevents the "Ctrl chars" issue on fresh Debian setups
     echo "Pre-configuring keyboard-configuration..."
-    DEBIAN_FRONTEND=noninteractive apt install keyboard-configuration --no-install-recommends -y 
+    DEBIAN_FRONTEND=noninteractive apt install keyboard-configuration --no-install-recommends --no-upgrade -y
 fi
 
-echo "__________________________________________________________________"
-echo ""
-echo "Upgrading any outdated packages"
-if [[ "$PKG" == "apt" ]]; then
-    if ! apt dist-upgrade --no-install-recommends -y; then
+if [[ -n "$UPGRADE" ]]; then
+    echo "__________________________________________________________________"
+    echo ""
+    echo "Upgrading any outdated packages"
+    if [[ "$PKG" == "apt" ]]; then
+        UPGRADE_CMD=(apt dist-upgrade --no-install-recommends -y)
+    elif [[ "$PKG" == "pacman" ]]; then
+        UPGRADE_CMD=(pacman --config "$PACMAN_CONF" -Su --noconfirm)
+    else
+        UPGRADE_CMD=("$PKG" upgrade -y)
+    fi
+    if ! "${UPGRADE_CMD[@]}"; then
         echo "Upgrade failed. Aborting."
         exit 1
     fi
-elif [[ "$PKG" != "pacman" ]]; then
-    if ! $PKG upgrade -y; then
-        echo "Upgrade failed. Aborting."
-        exit 1
+else
+    echo "Not upgrading installed packages. Use --upgrade to upgrade them first."
+    if [[ "$PKG" == "pacman" ]]; then
+        echo "Note: Arch does not support partial upgrades. If programs report missing"
+        echo "libraries afterwards, run this script again with --upgrade."
     fi
 fi
-# For pacman, upgrade and install are done in one step below
 
 echo "__________________________________________________________________"
 echo ""
@@ -511,23 +566,27 @@ if [[ "$PKG" == "apt" ]]; then
       echo "No suitable ncurses package found."
       exit 1
     fi
-    if ! apt install openssh-server -y --no-install-recommends; then
+    # --no-upgrade leaves already installed packages at their current version,
+    # unless a newly installed package needs a newer one.
+    if [[ "$(dpkg-query -W -f='${db:Status-Status}' openssh-server 2>/dev/null)" == "installed" ]]; then
+      echo "openssh-server is already installed"
+    elif ! apt install openssh-server -y --no-install-recommends; then
       echo "Warning: openssh-server installation failed, removing..."
-      apt purge openssh-server -y 
+      apt purge openssh-server -y
     fi
     # Removed libosmesa-dev from strict requirements
     # joe (text editor) is not required by PAServer or the build toolchain; left out intentionally.
-    if ! apt install wget p7zip-full curl build-essential zlib1g-dev libcurl4-gnutls-dev python3 libpython3-dev libgtk-3-dev $NCURSES_PKG xorg libgl1-mesa-dev libgtk-3-bin libc6-dev -y --no-install-recommends; then
+    if ! apt install wget p7zip-full curl build-essential zlib1g-dev libcurl4-gnutls-dev python3 libpython3-dev libgtk-3-dev $NCURSES_PKG xorg libgl1-mesa-dev libgtk-3-bin libc6-dev -y --no-install-recommends --no-upgrade; then
         echo "Required package installation failed. Aborting."
         exit 1
     fi
     # Optional installation of OSMesa (handles missing package errors gracefully)
     echo "Attempting to install optional libosmesa-dev..."
-    if apt install libosmesa-dev -y --no-install-recommends 2>/dev/null; then
+    if apt install libosmesa-dev -y --no-install-recommends --no-upgrade 2>/dev/null; then
         osmesa="Installed optional libosmesa-dev successfully."
     else
         echo "libosmesa-dev not found, checking for libosmesa6-dev..."
-        if apt install libosmesa6-dev -y --no-install-recommends  2>/dev/null; then
+        if apt install libosmesa6-dev -y --no-install-recommends --no-upgrade 2>/dev/null; then
              osmesa="Installed optional libosmesa6-dev successfully."
         else
              osmesa="Warning: Optional package libosmesa-dev (or libosmesa6-dev) was not found. Continuing installation without it."
@@ -535,28 +594,14 @@ if [[ "$PKG" == "apt" ]]; then
     fi
     echo "$osmesa"
 elif [[ "$PKG" == "pacman" ]]; then
-    # SteamOS has a read-only filesystem, this command disables that.
-    if command -v steamos-readonly &> /dev/null; then
-        echo "Temporarily disabling SteamOS read-only filesystem..."
-        steamos-readonly disable
-        trap 'if [ -f /etc/pacman.conf.bak ]; then mv /etc/pacman.conf.bak /etc/pacman.conf; fi; steamos-readonly enable' EXIT
-    fi
-
-    echo "Initializing pacman keyring and updating packages..."
-    pacman-key --init
-    pacman-key --populate archlinux
-    
-    echo "Temporarily disabling package signature checking to work around keyring issues..."
-    cp /etc/pacman.conf /etc/pacman.conf.bak
-    sed -i 's/^\s*SigLevel\s*=.*/#&/' /etc/pacman.conf
-    sed -i '/\[options\]/a SigLevel = Never' /etc/pacman.conf
-
-    # Upgrade and install packages
-    pacman -Syu --needed --noconfirm openssh wget p7zip curl base-devel zlib python gtk3 ncurses xorg-server mesa
-    
-    if [ -f "/etc/pacman.conf.bak" ]; then
-        echo "Restoring original pacman configuration..."
-        mv /etc/pacman.conf.bak /etc/pacman.conf
+    # Only request what is missing, because pacman upgrades installed packages it is asked for
+    MISSING="$(pacman -T openssh wget p7zip curl base-devel zlib python gtk3 ncurses xorg-server mesa || true)"
+    if [[ -n "$MISSING" ]]; then
+        # shellcheck disable=SC2086 # one package name per word
+        if ! pacman --config "$PACMAN_CONF" -S --needed --noconfirm $MISSING; then
+            echo "Required package installation failed. Aborting."
+            exit 1
+        fi
     fi
 else 
     # Install individual tools instead of groups to ensure compatibility with minimal UBI containers
@@ -565,19 +610,6 @@ else
         wget gtk3 mesa-libGL python3 zlib-devel python3-devel \
         tar procps-ng ncurses-devel \
         --setopt=install_weak_deps=False
-fi
-
-echo "__________________________________________________________________"
-echo ""
-echo "Clean-up unused packages"
-if [[ "$PKG" == "apt" ]]; then
-    apt autoremove -y
-elif [[ "$PKG" == "pacman" ]]; then
-    if pacman -Qtdq > /dev/null; then
-        pacman -Rns --noconfirm "$(pacman -Qtdq)"
-    fi
-else
-    $PKG autoremove -y
 fi
 
 if [[ -n "$PACKAGES_ONLY" ]]; then
@@ -637,9 +669,6 @@ fi
 # Ensure ownership by the invoking user
 mkdir -p "$SCRATCH_DIR"
 chown -R "$REAL_USER":"$REAL_USER" "$REAL_HOME/.PAServer"
-
-# Remove archive file
-rm "$INSTALL_DIR/$ARCHIVE"
 
 # Verify the installation
 if [ ! -f "$INSTALL_DIR/paserver" ]; then
